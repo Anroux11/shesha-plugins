@@ -24,7 +24,8 @@ namespace {ModuleNamespace}.Domain.Migrations
                 .WithForeignKeyColumn("ModelId", "{ModelTableName}").Nullable();
 
             Create.Table("{Prefix}_{WorkflowName}WorkflowDefinitions")
-                .WithIdAsGuid();
+                .WithIdAsGuid()
+                .WithFullAuditColumns();
 
             Create.ForeignKey("fk_{Prefix}_{WorkflowName}WorkflowDefinitions_config_item")
                 .FromTable("{Prefix}_{WorkflowName}WorkflowDefinitions")
@@ -41,6 +42,8 @@ namespace {ModuleNamespace}.Domain.Migrations
 
         public override void Down()
         {
+            Delete.ForeignKey("fk_{Prefix}_{WorkflowName}Workflows_wf_inst").OnTable("{Prefix}_{WorkflowName}Workflows");
+            Delete.ForeignKey("fk_{Prefix}_{WorkflowName}WorkflowDefinitions_config_item").OnTable("{Prefix}_{WorkflowName}WorkflowDefinitions");
             Delete.Table("{Prefix}_{WorkflowName}WorkflowDefinitions");
             Delete.Table("{Prefix}_{WorkflowName}Workflows");
         }
@@ -49,8 +52,7 @@ namespace {ModuleNamespace}.Domain.Migrations
 ```
 
 **Rules:**
-- `.WithFullAuditColumns()` on Instance table only, NOT on Definition table
-- Definition table only needs `.WithIdAsGuid()`
+- Both Instance and Definition tables use `.WithFullAuditColumns()`
 - Both tables MUST have FKs to the `workflow` schema
 - FK naming: `fk_{Prefix}_{Name}Workflows_wf_inst` and `fk_{Prefix}_{Name}WorkflowDefinitions_config_item`
 - Module prefixes: `SaGov_`, `Leave_`, `Pmds_`, `Hcm_`, `LB_`
@@ -125,7 +127,8 @@ public class M{YYYYMMDDHHmmss} : Migration
             .WithForeignKeyColumn("ModelId", "{ModelTableName}");
 
         Create.Table("{Prefix}_{AppWorkflowName}WorkflowDefinitions")
-            .WithIdAsGuid();
+            .WithIdAsGuid()
+            .WithFullAuditColumns();
 
         Create.ForeignKey("fk_{Prefix}_{AppWorkflowName}WorkflowDefinitions_config_item")
             .FromTable("{Prefix}_{AppWorkflowName}WorkflowDefinitions")
@@ -149,7 +152,8 @@ public class M{YYYYMMDDHHmmss} : Migration
             .WithForeignKeyColumn("ModelId", "{ModelTableName}");
 
         Create.Table("{Prefix}_{CancelWorkflowName}WorkflowDefinitions")
-            .WithIdAsGuid();
+            .WithIdAsGuid()
+            .WithFullAuditColumns();
 
         Create.ForeignKey("fk_{Prefix}_{CancelWorkflowName}WorkflowDefinitions_config_item")
             .FromTable("{Prefix}_{CancelWorkflowName}WorkflowDefinitions")
@@ -166,6 +170,10 @@ public class M{YYYYMMDDHHmmss} : Migration
 
     public override void Down()
     {
+        Delete.ForeignKey("fk_{Prefix}_{CancelWorkflowName}Workflows_wf_inst").OnTable("{Prefix}_{CancelWorkflowName}Workflows");
+        Delete.ForeignKey("fk_{Prefix}_{CancelWorkflowName}WorkflowDefinitions_config_item").OnTable("{Prefix}_{CancelWorkflowName}WorkflowDefinitions");
+        Delete.ForeignKey("fk_{Prefix}_{AppWorkflowName}Workflows_wf_inst").OnTable("{Prefix}_{AppWorkflowName}Workflows");
+        Delete.ForeignKey("fk_{Prefix}_{AppWorkflowName}WorkflowDefinitions_config_item").OnTable("{Prefix}_{AppWorkflowName}WorkflowDefinitions");
         Delete.Table("{Prefix}_{CancelWorkflowName}WorkflowDefinitions");
         Delete.Table("{Prefix}_{CancelWorkflowName}Workflows");
         Delete.Table("{Prefix}_{AppWorkflowName}WorkflowDefinitions");

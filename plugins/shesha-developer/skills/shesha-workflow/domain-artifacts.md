@@ -45,9 +45,10 @@ public class {WorkflowName}Workflow : WorkflowInstanceWithTypedDefinition<{Workf
 public class {WorkflowName}Workflow : WorkflowInstanceWithTypedDefinition<{WorkflowName}WorkflowDefinition>
 {
     public virtual {ModelEntity} Model { get; set; }
+
+    // Additional Workflow State properties - Only add if relevant and not covered by Model entity
     public virtual bool ApplicationWasRecommended { get; set; }
     public virtual bool ApplicationWasApproved { get; set; }
-
     [StringLength(4000)]
     public virtual string Comments { get; set; }
 }
@@ -56,7 +57,8 @@ public class {WorkflowName}Workflow : WorkflowInstanceWithTypedDefinition<{Workf
 **Key rules:**
 - `Model` links to the entity being processed — it is the primary required FK
 - Additional FK references (`PartOf`, `Lead`, `Opportunity`, etc.) are allowed when the workflow needs to track multiple related entities
-- Do NOT add tracking dates, flags, or notes to the workflow instance; state is managed via `SubStatus`, gateway conditions, and the `Model` entity itself
+- Do NOT add tracking dates, statuses, flags, or notes to the workflow instance; state is managed via `SubStatus`, gateway conditions, and the `Model` entity itself
+- Do NOT add any extra statuses to the workflow instance
 - Add extra non-FK properties only for workflow-engine state that cannot live on the model (e.g. a single `Comments` string or a recommended/approved flag needed by gateway conditions)
 - `[JoinedProperty]` maps to a dedicated DB table (joined subclass)
 - `[Prefix(UsePrefixes = false)]` disables column prefix generation
@@ -89,120 +91,36 @@ namespace {ModuleNamespace}.Domain.{WorkflowName}Workflows
                 WorkflowDefinition = this,
                 RefNumber = AssignReferenceNumber(),
                 SubStatus = (long){RefListStatusEnum}.Draft,
-                Model = new {ModelEntity}()
+                Model = new {ModelEntity}
+                {
+                    // ... Model initialization logic
+                }
             };
         }
+
+        // ... Add Worfklow Definition Configuration properties if configurations needs to be inherited by all workflow Instances e.g.:
+        // SLA / timeout settings
+        public virtual int {TimeoutName}Days { get; set; } = {DefaultDays};
+        public virtual int {SLAName}Days { get; set; } = {DefaultDays};
+
+        // Notification settings
+        public virtual bool Send{NotificationType}Notifications { get; set; } = true;
+        public virtual int {NotificationType}NotificationDays { get; set; } = {DefaultDays};
+
     }
 }
 ```
 
-**With session-based initialization** (when model creation needs the current user):
-
+**Key rules:**
+- **`CreateInstance()` is ALWAYS required** — it is how the Shesha workflow engine instantiates a new workflow run. Never omit it.
+- Use `StaticContext.IocManager.Resolve<T>()` (not `IocManager.Instance`) inside `WorkflowDefinition.CreateInstance()` — `IocManager.Instance` is for static extension methods.
+- For example, in order to access session information:
 ```csharp
-public override WorkflowInstance CreateInstance()
-{
-    var abpSession = StaticContext.IocManager.Resolve<IAbpSession>();
-    var userId = abpSession.GetUserId();
-
-    return new {WorkflowName}Workflow
-    {
-        WorkflowDefinition = this,
-        RefNumber = AssignReferenceNumber(),
-        Model = new {ModelEntity}
-        {
-            CreatorUserId = userId,
-            // ... other initialization
-        }
-    };
-}
+var abpSession = StaticContext.IocManager.Resolve<IAbpSession>();
+var userId = abpSession.GetUserId();
 ```
-
-Use `StaticContext.IocManager.Resolve<T>()` (not `IocManager.Instance`) inside `WorkflowDefinition.CreateInstance()` — `IocManager.Instance` is for static extension methods.
-
-**With linked owner entity creation** (when the model is owned by a parent entity that must also be created):
-
-```csharp
-public override WorkflowInstance CreateInstance()
-{
-    var abpSession = StaticContext.IocManager.Resolve<IAbpSession>();
-    var userId = abpSession.GetUserId();
-
-    var owner = new {OwnerEntity}
-    {
-        Name = $"{Descriptive name}"
-    };
-
-    return new {WorkflowName}Workflow
-    {
-        WorkflowDefinition = this,
-        RefNumber = AssignReferenceNumber(),
-        Model = new {ModelEntity}
-        {
-            PartOf = owner
-        }
-    };
-}
-```
-
-Use this when the model entity requires a parent/owner entity (`PartOf`) that is created in the same transaction as the workflow. The owner entity is instantiated first, then referenced on the model — NHibernate will cascade-insert both when the unit of work flushes.
-
-**With processor-based initialization** (complex model setup):
-
-```csharp
-public override WorkflowInstance CreateInstance()
-{
-    var processor = IocManager.Instance.Resolve<{ModelEntity}Processor>();
-    var model = AsyncHelper.RunSync(() => processor.InitialiseAsync<{ModelEntity}>());
-
-    return new {WorkflowName}Workflow
-    {
-        WorkflowDefinition = this,
-        RefNumber = AssignReferenceNumber(),
-        SubStatus = (long){RefListStatusEnum}.Draft,
-        Model = model
-    };
-}
-```
-
-**`CreateInstance()` is ALWAYS required** — it is how the Shesha workflow engine instantiates a new workflow run. Never omit it.
-
-**Rules:**
-1. Create the matching Workflow Instance type
-2. Set `WorkflowDefinition = this`
-3. Assign reference number via `AssignReferenceNumber()`
-4. Optionally set `SubStatus` to the initial status (e.g. Draft) if a status RefList exists
-
-**With configuration properties** (SLA settings, feature flags — combined with `CreateInstance()`):
-
-```csharp
-[DiscriminatorValue("{discriminator-slug}")]
-[JoinedProperty("{TablePrefix}_{WorkflowName}WorkflowDefinitions")]
-[Display(Name = "{Friendly Name} Workflow", Description = "{Description}")]
-public class {WorkflowName}WorkflowDefinition : WorkflowDefinition
-{
-    public override WorkflowInstance CreateInstance()
-    {
-        return new {WorkflowName}Workflow
-        {
-            WorkflowDefinition = this,
-            RefNumber = AssignReferenceNumber()
-        };
-    }
-
-    // SLA / timeout settings
-    public virtual int {TimeoutName}Days { get; set; } = {DefaultDays};
-    public virtual int {SLAName}Days { get; set; } = {DefaultDays};
-
-    // Feature flags
-    public virtual bool {FeatureFlag} { get; set; } = true;
-
-    // Notification settings
-    public virtual bool Send{NotificationType}Notifications { get; set; } = true;
-    public virtual int {NotificationType}NotificationDays { get; set; } = {DefaultDays};
-}
-```
-
-Configuration properties are referenced from service tasks via `workflow.Definition?.{PropertyName}`.
+- Optionally set `SubStatus` to the initial status (e.g. Draft) if a status RefList exists
+- Configuration properties are referenced from service tasks via `workflow.Definition?.{PropertyName}`.
 
 ---
 
